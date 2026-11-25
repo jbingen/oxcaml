@@ -126,8 +126,9 @@ let lowest_level = Ident.lowest_scope
    [iter_pool], so that the initial pool's nodes can be added to, but
    never read from.
 
-   A pool also holds the sort variables created at its level, added by
-   [add_to_sort_pool], and the [Tivar]s waited on at its level, added by
+   A pool also holds the sort (added by [add_to_sort_pool]) and mode variables
+   (added by [add_to_mode_pool]) created at its level, added by
+   [add_to_mode_pool], and the [Tivar]s waited on at its level, added by
    [add_to_ivar_pool].
 
    Pools form a tree: [pool_stack] is the path from the current pool to the
@@ -138,7 +139,8 @@ let lowest_level = Ident.lowest_scope
 type pool_contents =
   { nodes : transient_expr list;
     sorts : Jkind_types.Sort.t list;
-    tivars : transient_expr list
+    tivars : transient_expr list;
+    modes : Mode.packed_var list
   }
 
 type pool =
@@ -147,6 +149,7 @@ type pool =
     mutable pool : transient_expr list;
     mutable sort_pool: Jkind_types.Sort.t list;
     mutable tivars : transient_expr list;
+    mutable modes : Mode.packed_var list;
     mutable closed : bool;
     next : pool  (* The parent pool *)
   }
@@ -162,6 +165,7 @@ let rec dummy =
     pool = [];
     sort_pool = [];
     tivars = [];
+    modes = [];
     closed = false;
     next = dummy
   }
@@ -186,13 +190,18 @@ let pool_level pool = pool.level
 let clear_pool pool =
   pool.pool <- [];
   pool.sort_pool <- [];
+  pool.modes <- [];
   pool.tivars <- []
 
 let close_pool pool = pool.closed <- true
 
 let take_pool_contents pool =
   let contents =
-    { nodes = pool.pool; sorts = pool.sort_pool; tivars = pool.tivars }
+    { nodes = pool.pool;
+      sorts = pool.sort_pool;
+      tivars = pool.tivars;
+      modes = pool.modes
+    }
   in
   clear_pool pool;
   contents
@@ -236,6 +245,7 @@ let with_new_pool ~level ~exit f =
       pool = [];
       sort_pool = [];
       tivars = [];
+      modes = [];
       closed = false;
       next = !pool_stack
     }
@@ -262,6 +272,18 @@ let add_to_sort_pool ~level v =
 
 let () =
   Jkind_types.Sort.set_add_to_pool add_to_sort_pool
+
+let add_to_mode_pool ~level v =
+  if level >= generic_level || level <= lowest_level
+  then ()
+  else
+    let pool = pool_of_level level !pool_stack in
+    pool.modes <- v :: pool.modes
+
+let () =
+  Defined_later.Fun.define_exn Mode.add_to_pool_later (fun v ->
+      if Language_extension.(is_at_least Mode_polymorphism Alpha)
+      then add_to_mode_pool ~level:(Mode.var_level v) v)
 
 let add_to_ivar_pool ~level ty =
   let pool = pool_of_level level !pool_stack in
