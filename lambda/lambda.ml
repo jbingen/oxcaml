@@ -996,7 +996,7 @@ let is_uniform_block_shape (shape : block_shape) : bool =
 let singleton_product_shape_for_bytecode
     (shape : 'a mixed_block_element array) =
   match shape with
-  | [| Product elements |] -> Some elements
+  | [| (Product elements | Addressable (Product elements)) |] -> Some elements
   | _ -> None
 
 let equal_layout x y =

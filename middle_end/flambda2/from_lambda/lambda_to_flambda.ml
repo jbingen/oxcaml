@@ -773,14 +773,17 @@ let rec cps acc env ccenv (lam : L.lambda) (k : cps_continuation)
       let id = Ident.create_local name in
       let id_duid = Lambda.debug_uid_none in
       let result_layout = L.primitive_result_layout prim in
-      (match result_layout with
-      | Pvalue _ | Punboxed_float _ | Punboxed_or_untagged_integer _
-      | Punboxed_vector _ | Punboxed_mask | Pvoid | Punboxed_product _ ->
-        ()
-      | Ptop | Pbottom ->
-        Misc.fatal_errorf "Invalid result layout %a for primitive %a"
-          Printlambda.layout result_layout Printlambda.primitive prim
-      | Psplicevar ident -> Lambda.fatal_error_unevaluated_splice_var ident);
+      let rec check_result_layout : L.layout -> unit = function
+        | Pvalue _ | Punboxed_float _ | Punboxed_or_untagged_integer _
+        | Punboxed_vector _ | Punboxed_mask | Pvoid | Punboxed_product _ ->
+          ()
+        | Paddressable layout -> check_result_layout layout
+        | Ptop | Pbottom ->
+          Misc.fatal_errorf "Invalid result layout %a for primitive %a"
+            Printlambda.layout result_layout Printlambda.primitive prim
+        | Psplicevar ident -> Lambda.fatal_error_unevaluated_splice_var ident
+      in
+      check_result_layout result_layout;
       cps acc env ccenv
         (L.Llet (Strict, result_layout, id, id_duid, lam, L.Lvar id))
         k k_exn)

@@ -244,6 +244,7 @@ and copy_if_product (elt : _ Lambda.mixed_block_element) (expr : blambda) :
     Some
       (copy_product_fields elements expr ~make_block:(fun fields ->
            Prim (Makeblock { tag = 0 }, fields)))
+  | Addressable elt -> copy_if_product elt expr
   | Value _ | Void | Float_boxed _ | Float64 | Float32 | Bits8 | Bits16 | Bits32
   | Bits64 | Vec128 | Vec256 | Vec512 | Mask | Word | Untagged_immediate ->
     None
