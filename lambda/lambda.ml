@@ -3551,10 +3551,7 @@ let rec layout_of_const_sort (c : Jkind.Sort.Const.t) : layout =
   | Product sorts ->
     layout_unboxed_product (List.map layout_of_const_sort sorts)
   | Addressable sort ->
-    (* CR zeisbach: look at use sites and determine if we should keep?
-       Also watch out for incompatibility with [Typeopt.layout] *)
-    (* Addressability does not affect the non-boxed representation *)
-    layout_of_const_sort sort
+    Paddressable (layout_of_const_sort sort)
   | Univar _ ->
     Misc.fatal_error "layout_of_const_sort: unexpected univar"
   | Genvar var -> Psplicevar (Layout_ident.of_sort_var var)

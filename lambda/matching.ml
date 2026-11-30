@@ -2163,6 +2163,9 @@ let get_expr_args_constr ~scopes head { arg; mut; sort; layout; _ } rem =
         in
         Lprim (Pmake_unboxed_product layouts, ll, loc),
         Punboxed_product layouts
+      | Addressable l ->
+        (* CR box: this may have to change with [all_void]. *)
+        lambda_void_of_el l
       | Value _ | Float_boxed _ | Float64 | Float32
       | Bits8 | Bits16 | Bits32 | Bits64
       | Vec128 | Vec256 | Vec512 | Mask | Word | Untagged_immediate
