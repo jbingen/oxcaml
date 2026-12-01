@@ -1189,8 +1189,6 @@ module With_subkind = struct
     | Punboxed_vector Unboxed_vec512 -> naked_vec512
     | Punboxed_mask -> naked_mask
     | Paddressable layout ->
-      (* CR zeisbach: consider making this a fatal error and change callers?
-         this is similar to the CC.t idea that has a type without addressable *)
       from_lambda_values_and_unboxed_numbers_only layout ~machine_width
     | Pvoid | Punboxed_product _ | Ptop | Pbottom ->
       Misc.fatal_errorf

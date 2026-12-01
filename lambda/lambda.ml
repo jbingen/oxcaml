@@ -969,12 +969,7 @@ let rec is_value_or_void_element : _ mixed_block_element -> bool = function
   | Value _ -> true
   | Void -> true
   | Product elts -> Array.for_all is_value_or_void_element elts
-  | Addressable elem ->
-    (* CR zeisbach: maybe turn this into a real comment
-       This is a little subtle, but when deciding to use a mixed vs uniform
-       block, we don't care about addressability. Both [(value & void) box]
-       and [(value & void inherit) box] are singleton blocks. *)
-    is_value_or_void_element elem
+  | Addressable elem -> is_value_or_void_element elem
   | Splice_variable var -> fatal_error_unevaluated_splice_var var
   | Float_boxed _ | Float64 | Float32 | Bits8 | Bits16 | Bits32 | Bits64
   | Vec128 | Vec256 | Vec512 | Mask | Word | Untagged_immediate ->
@@ -1032,6 +1027,39 @@ let rec join_layout x y =
       |  Psplicevar _ ),
       _ ) ->
       Misc.fatal_error "Lambda.join_layout: layouts of different sorts"
+
+let rec is_addressable = function
+  | Pvalue _ | Punboxed_mask | Punboxed_vector _ | Pbottom -> true
+  | Punboxed_or_untagged_integer i -> (
+    match i with
+    | Unboxed_int64 | Unboxed_nativeint -> true
+    | Unboxed_int32 | Untagged_int16 | Untagged_int8 | Untagged_int -> false)
+  | Punboxed_float (Unboxed_float64 | Unboxed_float32) -> false
+  | Pvoid | Ptop | Psplicevar _ -> false
+  | Punboxed_product layouts -> List.for_all is_addressable layouts
+  | Paddressable _ -> true
+
+let addressable layout =
+  if is_addressable layout then layout else Paddressable layout
+
+let rec is_addressable_element : _ mixed_block_element -> bool = function
+  | Value _ | Float_boxed _ | Bits64 | Word | Vec128 | Vec256 | Vec512 | Mask ->
+    true
+  | Float64 | Float32 | Bits8 | Bits16 | Bits32 | Untagged_immediate | Void
+  | Splice_variable _ ->
+    false
+  | Product elts -> Array.for_all is_addressable_element elts
+  | Addressable _ -> true
+
+let addressable_element elem =
+  if is_addressable_element elem then elem else Addressable elem
+
+let unboxed_tuple_component_layout layout = addressable layout
+
+let record_field_layout (inherit_ : inherit_flag) layout =
+  match inherit_ with
+  | Not_inherited -> addressable layout
+  | Inherited -> layout
 
 let rec equal_ignorable_product_element_kind k1 k2 =
   match k1, k2 with

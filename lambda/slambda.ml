@@ -795,7 +795,9 @@ and eval_mixed_block_element :
     if new_elements == old_elements then old_element else Product new_elements
   | Addressable old_inner ->
     let new_inner = eval_mixed_block_element env old_inner in
-    if new_inner == old_inner then old_element else Addressable new_inner
+    if new_inner == old_inner
+    then old_element
+    else addressable_element new_inner
   | Value _ | Float_boxed _ | Float64 | Float32 | Bits8 | Bits16 | Bits32
   | Bits64 | Vec128 | Vec256 | Vec512 | Mask | Word | Untagged_immediate | Void
     ->
@@ -813,7 +815,7 @@ and eval_layout env old_layout =
     else Punboxed_product new_layouts
   | Paddressable old_inner ->
     let new_inner = eval_layout env old_inner in
-    if new_inner == old_inner then old_layout else Paddressable new_inner
+    if new_inner == old_inner then old_layout else addressable new_inner
   | Pvalue old_value_kind ->
     let new_value_kind = eval_value_kind env old_value_kind in
     if new_value_kind == old_value_kind

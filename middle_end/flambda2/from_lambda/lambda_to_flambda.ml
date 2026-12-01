@@ -1485,7 +1485,6 @@ and cps_function env ~fid ~fuid ~let_bound ~(recursive : Recursive.t)
         { nullable = Non_nullable;
           raw_kind = Pgenval | Pintval | Pvariant _ | Parrayval _
         }
-    (* CR zeisbach: do we want to extend this at all to support [box]? *)
     | Pvalue { nullable = Nullable; raw_kind = _ }
     | Ptop | Pbottom | Punboxed_float _ | Punboxed_or_untagged_integer _
     | Punboxed_vector _ | Punboxed_mask | Pvoid | Punboxed_product _
