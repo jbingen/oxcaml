@@ -808,8 +808,7 @@ and equal_mixed_block_element :
     Misc.Stdlib.Array.equal
       (equal_mixed_block_element eq_param ~equal_value_kind) es1 es2
   | Addressable e1, Addressable e2 ->
-      (* CR zeisbach: consider removing or turning this into a real comment.
-         Correctness relies on non-redundancy invariant *)
+      (* Correctness relies on non-redundancy invariant *)
       equal_mixed_block_element eq_param ~equal_value_kind e1 e2
   | Splice_variable id1, Splice_variable id2 -> Layout_ident.equal id1 id2
   | (Value _ | Float_boxed _ | Float64 | Float32
