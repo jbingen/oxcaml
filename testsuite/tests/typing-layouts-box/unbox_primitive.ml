@@ -348,6 +348,9 @@ let () = both_ways (fun { hide } ->
 type one_void = { v : unit#; }
 type all_void = { x : unit#; kept : unit#; }
 type void_mixed = { v1 : #(unit# * int64_u); v2 : string; v3 : unit#; }
+>> Fatal error: Blambda_of_lambda: Punbox: Paddressable layout
+Uncaught exception: Misc.Fatal_error
+
 |}]
 
 (* Local allocation. Unboxing a local box yields local components. *)

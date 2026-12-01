@@ -1909,36 +1909,66 @@ let mixed_field_index_and_kind ~machine_width ~prim_name index shape =
   check_non_negative_imm imm prim_name;
   imm, field_kind
 
-(* CR box: the current state of the world is a little sad. We either box small
-   numbers as tagged immediates and break representation invariants for
-   singleton unboxed records, or box them as tag-0 blocks and break numeric
-   layout invariants / optimizations. We uniformly pick the latter, in the
-   absence of addressability to tell us which decision to make.
+(* How [Pbox] and [Punbox] represent the boxed version of a layout.
 
-   Once we can box things as tagged immediates, the return type of this function
-   must change. *)
-let block_shape_for_boxing ~prim_name (layout : L.layout) : L.mixed_block_shape
-    =
+   Addressable layouts (including [Paddressable _]) and products are boxed as
+   tag-0 blocks, laid out like the corresponding boxed record. Bare
+   non-addressable layouts, which arise from [inherit] fields, are boxed as
+   tagged immediates when they fit. Bare [float#] is boxed like [float].
+
+   Addressable and non-addressable layouts are not related by sublayouting, so
+   a bare non-addressable layout can never be the unboxed version of a record
+   with a mutable field.
+
+   Flambda 2 only targets machine widths where an [int32] fits in a tagged
+   immediate: 64-bit native code, and JavaScript, whose tagged immediates are
+   full 32-bit integers.
+
+   CR zeisbach: [float32] should be a tagged immediate on 64-bit targets, but
+   we lack a primitive to reinterpret its bits as an [int32]. *)
+type boxing =
+  | Block of L.mixed_block_shape
+  | Tagged of I.t
+  | Boxed_float64
+  | Void_immediate
+
+let boxing_of_layout ~prim_name (layout : L.layout) : boxing =
   match layout with
-  | Pvoid -> [||]
+  | Pvoid -> Void_immediate
+  | Punboxed_or_untagged_integer Untagged_int -> Tagged Naked_immediate
+  | Punboxed_or_untagged_integer Untagged_int8 -> Tagged Naked_int8
+  | Punboxed_or_untagged_integer Untagged_int16 -> Tagged Naked_int16
+  | Punboxed_or_untagged_integer Unboxed_int32 -> Tagged Naked_int32
+  | Punboxed_float Unboxed_float64 -> Boxed_float64
   | Punboxed_product layouts ->
-    Array.of_list (List.map L.mixed_block_element_of_layout layouts)
-  (* We can't use [Box_number], since it is immutable and can be optimized as
-     such, but [Punboxed_vector] here really could correspond to a singleton
-     unboxed record whose boxed version is mutable. This can unsoundly expose
-     the immutable optimizations. *)
-  | Pvalue _ | Punboxed_float _ | Punboxed_or_untagged_integer _
-  | Punboxed_vector _ | Punboxed_mask ->
-    [| L.mixed_block_element_of_layout layout |]
-  | Paddressable _ ->
-    (* CR zeisbach: handle boxing of addressable layouts *)
-    Misc.fatal_errorf "block_shape_for_boxing: %s: Paddressable layout"
-      prim_name
-  | Ptop ->
-    Misc.fatal_errorf "block_shape_for_boxing: %s: Ptop layout" prim_name
+    Block (Array.of_list (List.map L.mixed_block_element_of_layout layouts))
+  | Pvalue _
+  | Punboxed_float Unboxed_float32
+  | Punboxed_or_untagged_integer (Unboxed_int64 | Unboxed_nativeint)
+  | Punboxed_vector _ | Punboxed_mask | Paddressable _ ->
+    Block [| L.mixed_block_element_of_layout layout |]
+  | Ptop -> Misc.fatal_errorf "boxing_of_layout: %s: Ptop layout" prim_name
   | Pbottom ->
-    Misc.fatal_errorf "block_shape_for_boxing: %s: Pbottom layout" prim_name
+    Misc.fatal_errorf "boxing_of_layout: %s: Pbottom layout" prim_name
   | Psplicevar ident -> Lambda.fatal_error_unevaluated_splice_var ident
+
+let tag_naked_integer (kind : I.t) (arg : H.simple_or_prim) : H.expr_primitive
+    =
+  match kind with
+  | Naked_immediate -> Unary (Tag_immediate, arg)
+  | Naked_int8 | Naked_int16 | Naked_int32 | Naked_int64 | Naked_nativeint
+  | Tagged_immediate ->
+    let src = I_or_f.of_standard_int kind in
+    Unary (Num_conv { src; dst = Tagged_immediate }, arg)
+
+let untag_to_naked_integer (kind : I.t) (arg : H.simple_or_prim) :
+    H.expr_primitive =
+  match kind with
+  | Naked_immediate -> Unary (Untag_immediate, arg)
+  | Naked_int8 | Naked_int16 | Naked_int32 | Naked_int64 | Naked_nativeint
+  | Tagged_immediate ->
+    let dst = I_or_f.of_standard_int kind in
+    Unary (Num_conv { src = Tagged_immediate; dst }, arg)
 
 let convert_block_creation ~machine_width ~prim_name tag (shape : L.block_shape)
     mutability mode (args : H.simple_or_prim list) : H.expr_primitive list =
@@ -3613,31 +3643,42 @@ let convert_lprim ~(machine_width : Target_system.Machine_width.t) ~big_endian
   | Pset_ext_ptr (layout, mode), [[idx]; new_values] ->
     convert_pset_indirect ~machine_width ~dbg prim Into_block_or_off_heap layout
       mode ~ptr:null_base ~idx ~new_values
-  | Pbox (layout, mode), [args] ->
+  | Pbox (layout, mode), [args] -> (
     let mode =
       Alloc_mode.For_allocations.from_lambda mode ~current_alloc_region
         ~current_region
     in
-    let shape : L.block_shape =
-      Shape (block_shape_for_boxing ~prim_name:"Pbox" layout)
-    in
-    (* A boxed all-void product must be [Immutable] for the middle-end *)
-    (* CR box: we default to [Mutable], but we should consider storing
-       mutability information in the primitive and refining it from the type to
-       get better code generation. For now, we don't, and instead choose to be
-       entirely layout directed. *)
-    let mutability =
-      if List.is_empty args then Mutability.Immutable else Mutability.Mutable
-    in
-    convert_block_creation ~machine_width ~prim_name:"Pbox" Tag.Scannable.zero
-      shape mutability mode args
-  | Punbox layout, [[arg]] ->
-    let shape = block_shape_for_boxing ~prim_name:"Punbox" layout in
-    (* CR box: always [Mutable], see [Pbox] above. In this case, we may actually
-       want to store a list of mutabilities to determine which fields should be
-       read (im)mutably. *)
-    let mut = Mutability.Mutable in
-    convert_block_unboxing ~machine_width Tag.Scannable.zero shape mut arg
+    match boxing_of_layout ~prim_name:"Pbox" layout, args with
+    | Tagged kind, [arg] -> [tag_naked_integer kind arg]
+    | Boxed_float64, [arg] ->
+      [Unary (Box_number (Naked_float, mode), arg)]
+    | Void_immediate, [] -> [Simple (Simple.const_unit machine_width)]
+    | (Tagged _ | Boxed_float64), ([] | _ :: _ :: _) | Void_immediate, _ :: _
+      ->
+      Misc.fatal_errorf "Pbox: wrong number of arguments for layout %a"
+        Printlambda.layout layout
+    | Block shape, _ ->
+      (* A boxed all-void product must be [Immutable] for the middle-end *)
+      (* CR box: we default to [Mutable], but we should consider storing
+         mutability information in the primitive and refining it from the type
+         to get better code generation. For now, we don't, and instead choose to
+         be entirely layout directed. *)
+      let mutability =
+        if List.is_empty args then Mutability.Immutable else Mutability.Mutable
+      in
+      convert_block_creation ~machine_width ~prim_name:"Pbox"
+        Tag.Scannable.zero (Shape shape) mutability mode args)
+  | Punbox layout, [[arg]] -> (
+    match boxing_of_layout ~prim_name:"Punbox" layout with
+    | Tagged kind -> [untag_to_naked_integer kind arg]
+    | Boxed_float64 -> [Unary (Unbox_number Naked_float, arg)]
+    | Void_immediate -> []
+    | Block shape ->
+      (* CR box: always [Mutable], see [Pbox] above. In this case, we may
+         actually want to store a list of mutabilities to determine which fields
+         should be read (im)mutably. *)
+      let mut = Mutability.Mutable in
+      convert_block_unboxing ~machine_width Tag.Scannable.zero shape mut arg)
   | (Praise _ | Pccall _), _ ->
     Misc.fatal_errorf
       "Closure_conversion.convert_primitive: Primitive %a (%a) shouldn't be \

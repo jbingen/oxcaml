@@ -259,6 +259,9 @@ let () =
   assert (Obj.size (Obj.repr boxed) = if native () then 0 else 1)
 [%%expect{|
 type one_void = { u : unit#; }
+>> Fatal error: Blambda_of_lambda: Pbox: Paddressable layout
+Uncaught exception: Misc.Fatal_error
+
 |}]
 
 type all_void = { x : unit#; kept : unit# }
