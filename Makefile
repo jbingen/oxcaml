@@ -35,8 +35,6 @@ CLEAN_FILES = \
   duneconf/ox-extra.inc \
   natdynlinkops \
   otherlibs/dynlink/natdynlinkops \
-  ocamlopt_upstream_flags.sexp \
-  ocamlopt_oxcaml_flags.sexp \
   boot_oc_cflags.sexp \
   oc_cflags.sexp \
   oc_cppflags.sexp \
@@ -55,6 +53,9 @@ DISTCLEAN_FILES = \
   $(CLEAN_FILES) \
   Makefile.build_config \
   Makefile.config \
+  ocamlopt_upstream_flags.sexp \
+  ocamlopt_oxcaml_flags.sexp \
+  ocamlopt_stdlib_flags.txt \
   config.cache \
   config.log \
   config.status \

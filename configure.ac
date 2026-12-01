@@ -495,6 +495,22 @@ AC_CONFIG_FILES([otherlibs/eval/META])
 AC_CONFIG_FILES([external/ocaml-jit/lib/META])
 AC_CONFIG_FILES([stdlib/META])
 
+# Flags files read by dune when building the compiler itself, via
+# (:include ocamlopt_flags.sexp) (see the rules in ./dune) and
+# %{read-lines:ocamlopt_stdlib_flags.txt} (see stdlib/dune_rules/gen.ml).
+# Generated here rather than by make so that dune has a complete view of
+# the build in a configured tree where make has not yet run (e.g. @fmt).
+# Do not include :standard in the .sexp files as it is ignored.
+# See: https://github.com/ocaml/dune/issues/13225
+AC_CONFIG_COMMANDS([ocamlopt_flags],
+  [AS_ECHO(["($ocamlopt_upstream_flags)"]) > ocamlopt_upstream_flags.sexp
+   AS_ECHO(["($ocamlopt_oxcaml_flags)"]) > ocamlopt_oxcaml_flags.sexp
+   for flag in $ocamlopt_oxcaml_flags; do
+     AS_ECHO(["$flag"])
+   done > ocamlopt_stdlib_flags.txt],
+  [ocamlopt_upstream_flags='$ocamlopt_upstream_flags'
+   ocamlopt_oxcaml_flags='$ocamlopt_oxcaml_flags'])
+
 # Definitions related to the version of OCaml
 AC_DEFINE([OCAML_VERSION_MAJOR], [OCAML__VERSION_MAJOR])
 AC_DEFINE([OCAML_VERSION_MINOR], [OCAML__VERSION_MINOR])
@@ -3285,6 +3301,15 @@ AS_IF([test x"$enable_oxcaml_dwarf_on_compiler" = "xyes"],
 AS_IF([test x"$enable_keep_compiler_asm" = "xyes"],
   [assembly_flag_for_compiler="-S"],
   [assembly_flag_for_compiler=""])
+
+# Flags used when building the compiler itself, written to flags files
+# read by dune (see AC_CONFIG_COMMANDS([ocamlopt_flags]) above)
+AS_IF([test x"$function_sections" = "xtrue"],
+  [function_sections_flag="-function-sections"],
+  [function_sections_flag=""])
+ocamlopt_upstream_flags="$function_sections_flag"
+ocamlopt_oxcaml_flags="$oxcaml_dwarf_flags_for_compiler \
+$assembly_flag_for_compiler $function_sections_flag"
 
 # Enable debugging support
 # TODO: add a --disable-debug-info configure option that disables debugging
