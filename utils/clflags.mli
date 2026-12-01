@@ -59,7 +59,7 @@ type shape_format = Old_merlin | Debugging_shapes
 type gdwarf_fidelity =
   | Fidelity_low | Fidelity_medium | Fidelity_high
   | Fidelity_very_high | Fidelity_ultra_high | Fidelity_unlimited
-type visible_include =
+type include_dir =
   { path : string;
     cmx_guaranteed : bool;
   }
@@ -81,8 +81,8 @@ val dllibs : string list ref
 val cmi_file : string option ref
 val compile_only : bool ref
 val output_name : string option ref
-val include_dirs : visible_include list ref
-val hidden_include_dirs : string list ref
+val include_dirs : include_dir list ref
+val hidden_include_dirs : include_dir list ref
 val include_manifests : string list ref
 val hidden_include_manifests : string list ref
 
@@ -135,7 +135,7 @@ val match_context_rows : int ref
 val safer_matching : bool ref
 type open_arg =
   | Open of string
-  | Open_cmi of string
+  | Open_cmi of { path : string; cmx_guaranteed : bool }
 
 val open_args : open_arg list ref
 val preprocessor : string option ref
@@ -229,6 +229,7 @@ end
 
 val set_target : Target.t -> unit
 val target_is_native : unit -> bool
+val target_is_bytecode : unit -> bool
 
 (** Whether the target is one of the JSIR targets. *)
 val target_is_jsir : unit -> bool
@@ -243,8 +244,10 @@ val jsir_target_exn : unit -> Jsir_target.t
       with [-link-jsir];
     - [Archive]: [js_of_ocaml link -a], producing a [.cma-js] ([.cma-wasm])
       ([-a]); not run with [-link-jsir];
-    - [Runtime]: [js_of_ocaml build-runtime], when linking an executable;
-    - [Link]: [js_of_ocaml link], when linking an executable. *)
+    - [Runtime]: [js_of_ocaml build-runtime], when linking an executable (not
+      run with [-link-jsir]);
+    - [Link]: [js_of_ocaml link], when linking an executable (not run with
+      [-link-jsir]). *)
 module Jsoo_phase : sig
   type t = All | Compile | Archive | Runtime | Link
 
@@ -280,6 +283,7 @@ end
     then hold JSIR (see [Jscomp]). *)
 val link_jsir : bool ref
 
+val jsir_inlined_frames : bool ref
 val set_jsoo_effects : Jsoo_effects.t -> unit
 val jsoo_effects : unit -> Jsoo_effects.t option
 
@@ -344,6 +348,8 @@ val dump_jsir : bool ref
 val classic_inlining : bool ref
 val afl_instrument : bool ref
 val afl_inst_ratio : int ref
+val gated_trace_pc_guard : bool ref
+val gated_trace_pc_guard_define_gate : bool ref
 val function_sections : bool ref
 val probes : bool ref
 val kind_verbosity : int ref
@@ -423,7 +429,7 @@ module Compiler_ir : sig
 end
 
 module Compiler_pass : sig
-  type t = Parsing | Typing | Lambda | Middle_end
+  type t = Parsing | Typing | Transl | Lambda | Middle_end
          | Linearization | Emit | Simplify_cfg | Selection
          | Register_allocation | Llvmize
   val of_string : string -> t option

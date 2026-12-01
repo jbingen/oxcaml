@@ -273,7 +273,7 @@ end = struct
           in
           ( acc,
             rev_append_chunks ~for_static_sets
-              [Cmm.Word_int; Cmm.Word_int]
+              [Cmm.Word_code_pointer; Cmm.Word_int]
               chunk_acc,
             Backend_var.Set.empty,
             slot_offset + size,
@@ -302,7 +302,7 @@ end = struct
           in
           ( acc,
             rev_append_chunks ~for_static_sets
-              [Cmm.Word_int; Cmm.Word_int; Cmm.Word_int]
+              [Cmm.Word_code_pointer; Cmm.Word_int; Cmm.Word_code_pointer]
               chunk_acc,
             Backend_var.Set.empty,
             slot_offset + size,
@@ -406,7 +406,9 @@ module Dynamic = Make_layout_filler (struct
      evaluated last. *)
   let simple ~dbg env res simple =
     let To_cmm_env.{ env; res; expr = { cmm; free_vars; effs } } =
-      C.simple ~dbg env res simple
+      (* it's unclear that inlining effectful expressions is beneficial *)
+      C.simple ~consider_inlining_effectful_expressions:false ~dbg env res
+        simple
     in
     `Expr cmm, free_vars, env, res, effs
 

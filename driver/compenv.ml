@@ -61,7 +61,8 @@ let warn_jsir_ignore target what =
              ^ Jsir_target.program_name target)
 
 (* The files given on the command line that are recorded like C stubs and
-   passed to [js_of_ocaml build-runtime] or [wasm_of_ocaml build-runtime]. *)
+   passed to [js_of_ocaml build-runtime] or [wasm_of_ocaml build-runtime] (to
+   [compile] with [-link-jsir]). *)
 let is_jsir_stub name =
   match jsir_target () with
   | None -> false
@@ -326,6 +327,11 @@ let read_one_param ppf position name v =
   | "afl-instrument" -> set "afl-instrument" [ Clflags.afl_instrument ] v
   | "afl-inst-ratio" ->
       int_setter ppf "afl-inst-ratio" afl_inst_ratio v
+  | "gated-trace-pc-guard" ->
+      set "gated-trace-pc-guard" [ Clflags.gated_trace_pc_guard ] v
+  | "gated-trace-pc-guard-define-gate" ->
+      set "gated-trace-pc-guard-define-gate"
+        [ Clflags.gated_trace_pc_guard_define_gate ] v
   | "annot" -> set "annot" [ Clflags.annotations ] v
   | "absname" -> set "absname" [ Clflags.absname ] v
   | "compat-32" -> set "compat-32" [ bytecode_compatible_32 ] v
@@ -372,10 +378,13 @@ let read_one_param ppf position name v =
       let names = String.split_on_char ',' v in
       open_args :=
         List.rev_append (List.map (fun n -> Open n) names) !open_args
-  | "open-cmi" ->
+  | "open-cmi" | "open-cmi-x" ->
+      let cmx_guaranteed = String.equal name "open-cmi-x" in
       let names = String.split_on_char ',' v in
       open_args :=
-        List.rev_append (List.map (fun n -> Open_cmi n) names) !open_args
+        List.rev_append
+          (List.map (fun path -> Open_cmi { path; cmx_guaranteed }) names)
+          !open_args
   | "cc" -> c_compiler := Some v
 
   | "clambda-checks" -> set "clambda-checks" [ clambda_checks ] v
@@ -521,7 +530,7 @@ let read_one_param ppf position name v =
 
   | "I" | "Ix" ->
     let cmx_guaranteed = String.equal name "Ix" in
-    let entry : Clflags.visible_include = { path = v; cmx_guaranteed } in
+    let entry : Clflags.include_dir = { path = v; cmx_guaranteed } in
     begin match position with
     | Before_args -> first_include_dirs := entry :: !first_include_dirs
     | Before_link | Before_compile _ ->

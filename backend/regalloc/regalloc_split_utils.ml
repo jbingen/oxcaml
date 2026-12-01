@@ -121,19 +121,10 @@ type definition_kind =
   | Reload
   | Rematerialize of Instruction.t
 
-(* Centralized predicate: an instruction is a legitimate rematerialization
-   source iff it is pure, cheap, doesn't read mutable state, and doesn't destroy
-   hardware registers in ways that change the surrounding allocation. This
-   predicate is shared between [Uses.compute] (which classifies sources) and the
-   regalloc validator (which recognizes the rematerialized instruction in the
-   post-allocation CFG). *)
 let is_rematerializable_shape : Cfg.basic -> bool =
  fun desc ->
   match[@ocaml.warning "-fragile-match"] desc with
   | Op (Load { mutability = Immutable; is_atomic = false; _ })
-  (* Result arity is not checked here (this predicate only sees the [desc]):
-     [Uses.classify_source] only classifies single-result instructions as
-     sources, so every rematerialized instruction has exactly one result. *)
   | Op
       ( Const_int _ | Const_float _ | Const_float32 _ | Const_symbol _
       | Const_vec128 _ | Const_vec256 _ | Const_vec512 _ )

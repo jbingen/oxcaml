@@ -1499,7 +1499,7 @@ let () =
   let call label_after =
     instruction
       (Call
-         { op = Direct { sym_name = "consume"; sym_global = Global };
+         { op = Direct (Cmm.global_symbol ~ty:Cmm.typ_code_pointer "consume");
            label_after
          })
       ~arg:[| arg0; arg1 |] ~res:[| arg0 |]

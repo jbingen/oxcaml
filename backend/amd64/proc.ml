@@ -79,7 +79,10 @@ let win64 = Arch.win64
 
 let types_are_compatible (left : Reg.t)  (right : Reg.t) =
   match left.typ, right.typ with
-  | (Int | Val | Addr), (Int | Val | Addr)
+  | ( (Int | Val | Addr | Static_block | Code_pointer
+       | Out_of_heap_data_pointer),
+      (Int | Val | Addr | Static_block | Code_pointer
+       | Out_of_heap_data_pointer) )
   | Float, Float
   | Float32, Float32
   | (Valx2 | Vec128), (Valx2 | Vec128) ->
@@ -90,8 +93,8 @@ let types_are_compatible (left : Reg.t)  (right : Reg.t) =
     true
   | Mask, Mask ->
     true
-  | (Int | Val | Addr | Float | Float32 |
-     Vec128 | Vec256 | Vec512 | Mask | Valx2), _ -> false
+  | ( (Int | Val | Addr | Static_block | Code_pointer | Out_of_heap_data_pointer
+      | Float | Float32 | Vec128 | Vec256 | Vec512 | Mask | Valx2), _ ) -> false
 
 (* Representation of hard registers by pseudo-registers *)
 
@@ -141,7 +144,7 @@ let all_phys_regs = lazy ((* To be forced after flags are parsed. *)
 let phys_reg ty (phys_reg : Regs.Phys_reg.t) =
   let index_in_class = Regs.index_in_class phys_reg in
   match (ty : machtype_component) with
-  | Int | Addr | Val ->
+  | Int | Addr | Val | Static_block | Code_pointer | Out_of_heap_data_pointer ->
     (* CR yusumez: We need physical registers to have the appropriate machtype
        for the LLVM backend. However, this breaks an invariant the IRC register
        allocator relies on. It is safe to guard it with this flag since the LLVM
@@ -208,7 +211,8 @@ let require_extension (ty : machtype_component) =
       ~ext:"AVX512F"
   | Mask ->
     require (Arch.Extension.enabled_vec512 ()) ~kind:"mask" ~ext:"AVX512F"
-  | Val | Int | Addr | Float | Float32 | Vec128 | Valx2 -> ()
+  | Val | Int | Addr | Static_block | Code_pointer | Out_of_heap_data_pointer
+  | Float | Float32 | Vec128 | Valx2 -> ()
 
 let calling_conventions
       ~int_registers
@@ -235,7 +239,8 @@ let calling_conventions
     require_extension ty;
     let registers, size, ty =
       match ty with
-      | Val | Int | Addr -> int_registers, size_int, ty
+      | Val | Int | Addr | Static_block | Code_pointer
+      | Out_of_heap_data_pointer -> int_registers, size_int, ty
       | Float | Float32 -> float_registers, size_float, ty
       | Vec128 -> float_registers, size_vec128, ty
       | Vec256 -> float_registers, size_vec256, ty
@@ -380,7 +385,9 @@ let win64_loc_external_arguments arg =
     let ty : machtype_component = arg.(i) in
     let arguments, size =
       match ty with
-      | Val | Int | Addr -> win64_int_external_arguments, size_int
+      | Val | Int | Addr | Static_block | Code_pointer
+      | Out_of_heap_data_pointer ->
+        win64_int_external_arguments, size_int
       | Float | Float32 -> win64_float_external_arguments, size_float
       | Vec128 | Vec256 | Vec512 | Mask ->
         (* CR mslater: (SIMD) win64 calling convention requires pass by reference *)
@@ -422,7 +429,8 @@ let unix_loc_external_arguments_fat ty_args =
     Array.fold_left
       (fun k (c : machtype_component) ->
         match c with
-        | Val | Int | Addr -> k + 1
+        | Val | Int | Addr | Static_block | Code_pointer
+        | Out_of_heap_data_pointer -> k + 1
         | Float | Float32 | Vec128 | Vec256 | Vec512 | Mask | Valx2 -> k)
       0 reals
   in
@@ -644,6 +652,18 @@ let destroyed_at_atomic_compare_set =
   (* CMPXCHG overwrites rax on failure, independently of the boolean result. *)
   Array.append destroyed_at_small_memory_op destroyed_rax
 
+let may_be_destroyed_by_c_function (r : Reg.t) =
+  match r.loc with
+  | Reg (P (RAX | RDI | RSI | RDX | RCX | R8 | R9 | R10 | R11)) -> true
+  | Reg (P (RBX | RBP | R12 | R13)) -> false
+  | Reg
+      (P
+        ( MM0 | MM1 | MM2 | MM3 | MM4 | MM5 | MM6 | MM7 | MM8 | MM9 | MM10
+        | MM11 | MM12 | MM13 | MM14 | MM15 )) ->
+    true
+  | Reg (P (K1 | K2 | K3 | K4 | K5 | K6 | K7)) -> true
+  | Stack _ | Unknown -> false
+
 let destroyed_at_basic (basic : Cfg_intf.S.basic) =
   match basic with
   | Reloadretaddr ->
@@ -668,12 +688,14 @@ let destroyed_at_basic (basic : Cfg_intf.S.basic) =
     destroyed_at_small_memory_op
   | Op(Intop_atomic { op = Compare_set; _ }) ->
     destroyed_at_atomic_compare_set
-  | Op(Store( (Word_int | Word_mask | Word_val | Double |
+  | Op(Store( (Word_int | Word_static_block | Word_code_pointer |
+               Word_out_of_heap_data_pointer | Word_mask | Word_val | Double |
                Onetwentyeight_aligned | Onetwentyeight_unaligned |
                Twofiftysix_aligned | Twofiftysix_unaligned |
                Fivetwelve_aligned | Fivetwelve_unaligned), _, _))
   | Op(Load { memory_chunk =
-                (Word_int | Word_mask | Word_val | Double |
+                (Word_int | Word_static_block | Word_code_pointer |
+                 Word_out_of_heap_data_pointer | Word_mask | Word_val | Double |
                  Onetwentyeight_aligned | Onetwentyeight_unaligned |
                  Twofiftysix_aligned | Twofiftysix_unaligned |
                  Fivetwelve_aligned | Fivetwelve_unaligned); _})
@@ -689,6 +711,9 @@ let destroyed_at_basic (basic : Cfg_intf.S.basic) =
   | Op (Alloc _) ->
     destroyed_at_alloc_or_poll
   | Op (Specific Ipackf32) -> [||]
+  | Op (Trace_pc_guard_gate | Trace_pc_guard _) ->
+    (* The call to the coverage callback preserves all registers. *)
+    [||]
   | Op (Specific (Isimd op)) ->
     destroyed_by_simd_op op
   | Op (Specific (Isimd_mem (op,_))) ->
@@ -741,8 +766,8 @@ let destroyed_at_terminator (terminator : Cfg_intf.S.terminator) =
     if fp then [| rbp |] else [||]
   | Switch _ ->
     destroyed_rax_rdx
-  | Call_no_return { func_symbol = _; alloc; ty_res = _; ty_args = _;
-                     stack_ofs; stack_align = _; effects = _; }
+  | External_call_no_return { func_symbol = _; alloc; ty_res = _; ty_args = _;
+                              stack_ofs; stack_align = _; effects = _; }
   | Prim {op = External { func_symbol = _; alloc; ty_res = _; ty_args = _;
                           stack_ofs; stack_align = _; effects = _; }; _} ->
     assert (stack_ofs >= 0);
@@ -754,6 +779,7 @@ let destroyed_at_terminator (terminator : Cfg_intf.S.terminator) =
     if stack_ofs > 0
     then Lazy.force all_phys_regs
     else Lazy.force destroyed_at_c_call
+  | Call_no_return _
   | Call {op = Indirect _ | Direct _; _} -> Lazy.force all_phys_regs
 
 (* CR-soon xclerc for xclerc: consider having more destruction points.
@@ -773,8 +799,8 @@ let is_destruction_point ~(more_destruction_points : bool) (terminator : Cfg_int
     false
   | Switch _ ->
     false
-  | Call_no_return { func_symbol = _; alloc; ty_res = _; ty_args = _;
-                     stack_ofs; stack_align = _; effects = _; }
+  | External_call_no_return { func_symbol = _; alloc; ty_res = _; ty_args = _;
+                              stack_ofs; stack_align = _; effects = _; }
   | Prim {op = External { func_symbol = _; alloc; ty_res = _; ty_args = _;
                           stack_ofs; stack_align = _; effects = _; }; _} ->
     if more_destruction_points then
@@ -782,6 +808,7 @@ let is_destruction_point ~(more_destruction_points : bool) (terminator : Cfg_int
     else
       if alloc || stack_ofs > 0 then true else false
   | Invalid _ -> more_destruction_points
+  | Call_no_return _
   | Call {op = Indirect _ | Direct _; _} ->
     true
 
