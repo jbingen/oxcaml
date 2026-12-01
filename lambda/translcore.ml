@@ -1012,8 +1012,6 @@ and transl_exp0 ~in_new_scope ~scopes (layout : Lambda.layout) e =
       let targ = transl_exp ~scopes arg_layout arg in
       if Array.length lbl.lbl_all == 1 then
         (* erase singleton unboxed records before lambda *)
-        (* CR zeisbach: [targ] has layout [Paddressable l] but the field has
-           layout [l] *)
         targ
       else
         Lprim (Punboxed_product_field (lbl.lbl_pos, layouts), [targ],
@@ -2879,7 +2877,6 @@ and transl_record_unboxed_product ~scopes loc env fields repres opt_init_expr =
         fields
       |> Array.to_list
     in
-    (* CR zeisbach: [l] has the field's layout, not [Paddressable] of it *)
     let lam = match ll with
       | [l] -> l (* erase singleton unboxed records before lambda *)
       | _ -> Lprim(Pmake_unboxed_product shape, ll, of_location ~scopes loc)

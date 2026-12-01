@@ -702,8 +702,6 @@ let lookup_primitive_unspecialized loc ~poly_mode ~poly_sort pos p =
     Lambda.layout_of_extern_repr repr
   in
   let mixed_block_shape_of_layouts layouts =
-    (* CR zeisbach: CR box: consider looking through addressable here, and
-       whether that can be done using the existing helpers. *)
     if List.for_all (function Pvalue _ -> true | _ -> false) layouts
     then None
     else Some (List.map mixed_block_element_of_layout layouts |> Array.of_list)

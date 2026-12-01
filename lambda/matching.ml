@@ -2735,8 +2735,6 @@ let get_expr_args_record_unboxed_product ~scopes head { arg; mut; _ } rem =
       rem
     else
       let lbl = all_labels.(pos) in
-      (* CR zeisbach: for singletons, [arg] has layout [Paddressable l] but
-         the field has layout [l] *)
       let access = if Array.length all_labels = 1 then
         arg (* erase singleton unboxed records before lambda *)
       else
