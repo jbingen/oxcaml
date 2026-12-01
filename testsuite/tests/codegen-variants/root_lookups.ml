@@ -4,6 +4,7 @@
  split [
  | codegen_variant = "base";
  | codegen_variant = "fp";
+ | codegen_variant = "sc";
  ]
  variant_available;
  compiler_directory_suffix = ".${codegen_variant}";
@@ -21,4 +22,7 @@
    -open-cmi-x, and a manifest that is itself inside the root.
 
    One alternative compiles for the base variant: its tree is the root itself,
-   and nothing changes there. *)
+   and nothing changes there.  The others compile for a variant with a tree
+   of its own, one with frame pointers and one with stack checks: the
+   compiler under test has at least one of the two wherever it has
+   variants. *)
