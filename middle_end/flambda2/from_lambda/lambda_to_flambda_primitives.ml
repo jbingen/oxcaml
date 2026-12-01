@@ -1930,6 +1930,10 @@ let block_shape_for_boxing ~prim_name (layout : L.layout) : L.mixed_block_shape
   | Pvalue _ | Punboxed_float _ | Punboxed_or_untagged_integer _
   | Punboxed_vector _ | Punboxed_mask ->
     [| L.mixed_block_element_of_layout layout |]
+  | Paddressable _ ->
+    (* CR zeisbach: handle boxing of addressable layouts *)
+    Misc.fatal_errorf "block_shape_for_boxing: %s: Paddressable layout"
+      prim_name
   | Ptop ->
     Misc.fatal_errorf "block_shape_for_boxing: %s: Ptop layout" prim_name
   | Pbottom ->
