@@ -1,21 +1,15 @@
 (* TEST
  script = "sh ${test_source_directory}/root_lookups.sh \
    ${ocamlsrcdir}/stdlib ${codegen_variant}";
- {
-   codegen_variant = "base";
-   variant_available;
-   compiler_directory_suffix = ".base";
-   setup-ocamlopt.opt-build-env;
-   script;
-   check-program-output;
- }{
-   codegen_variant = "fp";
-   variant_available;
-   compiler_directory_suffix = ".fp";
-   setup-ocamlopt.opt-build-env;
-   script;
-   check-program-output;
- }
+ split [
+ | codegen_variant = "base";
+ | codegen_variant = "fp";
+ ]
+ variant_available;
+ compiler_directory_suffix = ".${codegen_variant}";
+ setup-ocamlopt.opt-build-env;
+ script;
+ check-program-output;
 *)
 
 (* A file inside the library root is looked up in the tree of the
@@ -26,5 +20,5 @@
    directory given to -I, an archive, a C object, an interface given to
    -open-cmi-x, and a manifest that is itself inside the root.
 
-   One block compiles for the base variant: its tree is the root itself,
+   One alternative compiles for the base variant: its tree is the root itself,
    and nothing changes there. *)
