@@ -496,7 +496,7 @@ end = struct
       symbol_arg_of_unboxed_or_untagged_integer ui
     | Punboxed_vector uv -> symbol_arg_of_unboxed_vector uv
     | Punboxed_product layouts -> symbol_arg_of_unboxed_product layouts
-    | Paddressable layout -> "(" ^ symbol_arg_of_layout layout ^ "_addressable)"
+    | Paddressable layout -> symbol_arg_of_layout layout ^ "_addressable"
     | Punboxed_mask -> "mask"
     | Pvoid -> "void"
     | Ptop | Pbottom | Psplicevar _ ->
