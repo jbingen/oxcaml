@@ -946,9 +946,9 @@ test-no-rebuild: check-test-tree
              then \
 	       echo "Running testsuite in parallel (nproc=$$(nproc))"; \
                if [ -n "$(test_list)" ]; then \
-                 make --no-print-directory list-parallel FILE=$(test_list); \
+                 $(MAKE) --no-print-directory list-parallel FILE=$(test_list); \
 	       else \
-                 make --no-print-directory parallel; \
+                 $(MAKE) --no-print-directory parallel; \
                fi \
              else \
 	       echo "Running testsuite sequentially"; \
